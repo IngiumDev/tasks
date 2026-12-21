@@ -1,0 +1,45 @@
+name: Build macOS ARM64 NEW
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    env:
+      CONVEYOR_AGREE_TO_LICENSE: "1"
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: ./.github/actions/install-conveyor
+
+      - name: Compile desktop application
+        run: ./gradlew :composeApp:desktopJar --stacktrace
+
+      - name: Generate local signing key
+        run: conveyor keys generate >/dev/null
+
+      - name: Package macOS ARM64
+        working-directory: composeApp
+        run: |
+          conveyor \
+            -Kapp.machines=mac.aarch64 \
+            -Kapp.updates=none \
+            -Kapp.site.base-url=http://localhost:8000 \
+            '-Kapp.mac.certificate="self signed by CN=Local Tasks build"' \
+            make unnotarized-mac-zip
+
+      - uses: ./.github/actions/save-conveyor-linker-jdk
+
+      - name: Upload macOS application
+        uses: actions/upload-artifact@v7
+        with:
+          name: tasks-macos-arm64
+          path: composeApp/output/*-mac-aarch64.zip
+          compression-level: 0
+          if-no-files-found: error
